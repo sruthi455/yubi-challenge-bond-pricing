@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bond Pricing Engine</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="app-title">Bond Pricing Engine</h1>
+      <p class="app-subtitle">Price a bond, solve its yield, and see the cash flows behind the number.</p>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel form-panel" aria-label="Term sheet inputs">
+      <form id="pricing-form" novalidate>
+
+        <div class="sample-row">
+          <label for="sample-select">Start from a sample</label>
+          <select id="sample-select" name="sample">
+            <option value="">Custom term sheet</option>
+          </select>
+        </div>
+
+        <fieldset class="group">
+          <legend>Bond terms</legend>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="coupon-pct">Coupon rate</label>
+              <div class="input-suffix">
+                <input id="coupon-pct" name="coupon_pct" type="number" step="any" min="0" value="7.500000" required>
+                <span class="suffix">% a year</span>
+              </div>
+              <span class="field-error" id="err-coupon-pct" aria-live="polite"></span>
+            </div>
+            <div class="field-group">
+              <label for="face-value">Face value</label>
+              <input id="face-value" name="face_value" type="number" step="any" min="0.000001" value="100" required>
+              <span class="field-error" id="err-face-value" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="frequency">Coupon payments</label>
+            <select id="frequency" name="frequency">
+              <option value="1">Annual (1 a year)</option>
+              <option value="2" selected>Semi-annual (2 a year)</option>
+              <option value="4">Quarterly (4 a year)</option>
+              <option value="12">Monthly (12 a year)</option>
+            </select>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="issue-date">Issue date</label>
+              <input id="issue-date" name="issue_date" type="date" value="2024-01-15" required>
+              <span class="field-error" id="err-issue-date" aria-live="polite"></span>
+            </div>
+            <div class="field-group">
+              <label for="maturity-date">Maturity date</label>
+              <input id="maturity-date" name="maturity_date" type="date" value="2029-01-15" required>
+              <span class="field-error" id="err-maturity-date" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="settlement-date">Settlement date</label>
+            <input id="settlement-date" name="settlement_date" type="date" value="2025-04-15" required>
+            <span class="hint">Accrued interest is counted up to this date.</span>
+            <span class="field-error" id="err-settlement-date" aria-live="polite"></span>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Conventions</legend>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="day-count">Day count</label>
+              <select id="day-count" name="day_count">
+                <option value="30/360 US" selected>30/360 US</option>
+                <option value="30E/360">30E/360</option>
+                <option value="ACT/360">ACT/360</option>
+                <option value="ACT/365F">ACT/365F</option>
+                <option value="ACT/ACT (ISDA)">ACT/ACT (ISDA)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="bdc">Weekend and holiday roll</label>
+              <select id="bdc" name="business_day_convention">
+                <option value="Unadjusted">Unadjusted</option>
+                <option value="Following">Following</option>
+                <option value="Modified Following" selected>Modified Following</option>
+                <option value="Preceding">Preceding</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="first-coupon-date">First coupon date <span class="optional">optional</span></label>
+            <input id="first-coupon-date" name="first_coupon_date" type="date" value="">
+            <span class="hint">Leave blank for a regular schedule. Set it to create a short or long first period.</span>
+            <span class="field-error" id="err-first-coupon-date" aria-live="polite"></span>
+          </div>
+
+          <div class="checkbox-row">
+            <label class="checkbox-label" for="eom-rule">
+              <input id="eom-rule" name="end_of_month" type="checkbox">
+              <span>Keep coupon dates on month-end</span>
+            </label>
+            <label class="checkbox-label" for="simple-last">
+              <input id="simple-last" name="simple_yield_last_period" type="checkbox">
+              <span>Use simple yield in the last coupon period</span>
+            </label>
+          </div>
+
+          <div id="amort-note" class="info-note hidden"></div>
+        </fieldset>
+
+        <fieldset class="group group-valuation">
+          <legend>Valuation</legend>
+          <div class="mode-toggle" role="radiogroup" aria-label="What to solve for">
+            <label class="mode-option">
+              <input type="radio" name="calc_mode" value="price_from_yield" checked>
+              <span>Price from yield</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="calc_mode" value="yield_from_price">
+              <span>Yield from price</span>
+            </label>
+          </div>
+
+          <div class="field-group" id="yield-group">
+            <label for="yield-pct">Yield</label>
+            <div class="input-suffix">
+              <input id="yield-pct" name="yield_pct" type="number" step="any" value="7.150000" required>
+              <span class="suffix">% a year</span>
+            </div>
+            <span class="field-error" id="err-yield-pct" aria-live="polite"></span>
+          </div>
+          <div class="field-group hidden" id="clean-price-group">
+            <label for="clean-price-in">Clean price</label>
+            <input id="clean-price-in" name="clean_price_in" type="number" step="any" value="100.000000">
+            <span class="hint">Price excluding accrued interest.</span>
+            <span class="field-error" id="err-clean-price-in" aria-live="polite"></span>
+          </div>
+        </fieldset>
+
+        <div id="error-banner" class="error-banner hidden" role="alert" aria-live="polite"></div>
+
+        <button id="calculate-btn" class="primary-btn" type="submit">Calculate</button>
+      </form>
+    </section>
+
+    <section class="panel results-panel" aria-label="Valuation and cash-flow schedule">
+      <div id="empty-state" class="empty-state">
+        <p class="empty-title">No valuation yet</p>
+        <p class="empty-body">Fill in the bond terms and press Calculate, or load a ready-made bond to see how it looks.</p>
+        <button type="button" id="try-sample" class="secondary-btn">Calculate a sample bond</button>
+      </div>
+
+      <div id="results-content" class="hidden">
+        <div class="hero">
+          <div class="hero-main">
+            <span class="metric-label">Clean price</span>
+            <span class="hero-value num" id="out-clean">-</span>
+            <span class="hero-meta" id="summary-meta"></span>
+          </div>
+          <div class="hero-side">
+            <div class="side-cell">
+              <span class="metric-label">Dirty price</span>
+              <span class="side-value num" id="out-dirty">-</span>
+            </div>
+            <div class="side-cell">
+              <span class="metric-label">Accrued interest</span>
+              <span class="side-value num" id="out-accrued">-</span>
+            </div>
+            <div class="side-cell">
+              <span class="metric-label">Yield (% a year)</span>
+              <span class="side-value num" id="out-ytm">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <h2>Rate sensitivity</h2>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <span class="metric-label">Macaulay duration</span>
+            <span class="metric-value num" id="out-mac-dur">-</span>
+            <span class="metric-note">Average wait for the cash flows, in years</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Modified duration</span>
+            <span class="metric-value num" id="out-mod-dur">-</span>
+            <span class="metric-note">Price change for a 1-point move in yield</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Convexity</span>
+            <span class="metric-value num" id="out-convexity">-</span>
+            <span class="metric-note">How much the duration itself shifts</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">DV01</span>
+            <span class="metric-value num" id="out-dv01">-</span>
+            <span class="metric-note">Price change for a 1 basis point move</span>
+          </div>
+        </div>
+
+        <details class="chart-section" id="curve-details" open>
+          <summary>Price against yield</summary>
+          <div class="chart-wrap">
+            <svg id="price-yield-svg" viewBox="0 0 640 240" role="img" aria-label="Price versus yield curve"></svg>
+          </div>
+        </details>
+
+        <div class="section-header schedule-header">
+          <h2>Cash-flow schedule</h2>
+          <span id="schedule-count" class="meta-text"></span>
+        </div>
+
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Cash-flow table">
+          <table class="cf-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th class="num">Coupon</th>
+                <th class="num">Principal</th>
+                <th class="num">Total</th>
+                <th class="num">Year fraction</th>
+                <th class="num">Discount factor</th>
+                <th class="num">Present value</th>
+              </tr>
+            </thead>
+            <tbody id="cf-tbody"></tbody>
+            <tfoot id="cf-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span id="engine-version">bondengine 1.0.0, exact decimal arithmetic</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
